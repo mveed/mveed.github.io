@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Local Tab Workspace</title>
+  <style>
+    :root {
+      --mono: ui-monospace, "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
+      --col-w: 13px;
+      --row-h: 22px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      background: #141619;
+      color: #eef1f4;
+      padding: 24px;
+      margin: 0;
+    }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    button {
+      background: #242830;
+      color: #eef1f4;
+      border: 1px solid #3a404d;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+    button:hover { background: #2f3540; }
+    button.primary { border-color: #7aa2f7; background: #222b3d; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+
+    #workspace {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      background: #1c1f26;
+      border: 1px solid #2e3440;
+      border-radius: 8px;
+      padding: 20px;
+      outline: none;
+      overflow-x: auto;
+    }
+    .tab-block {
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px dashed #2d3340;
+    }
+    .tab-block:last-child {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+    .block-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      min-height: 24px;
+      flex-wrap: wrap;
+    }
+    .block-note-badge {
+      background: #262c3a;
+      border: 1px solid #3c465c;
+      color: #9ece6a;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .block-note-input {
+      background: #12151a;
+      color: #eef1f4;
+      border: 1px solid #7aa2f7;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+      min-width: 220px;
+    }
+
+    .string-row {
+      display: flex;
+      align-items: center;
+      height: var(--row-h);
+      user-select: none;
+    }
+    .tuning-label {
+      min-width: 34px;
+      padding-right: 6px;
+      color: #9aa4b2;
+      font-weight: bold;
+      text-align: right;
+      flex-shrink: 0;
+      font-size: 13px;
+    }
+    .cell {
+      width: var(--col-w);
+      min-width: var(--col-w);
+      max-width: var(--col-w);
+      height: var(--row-h);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      cursor: pointer;
+      color: #cfd6e0;
+      flex-shrink: 0;
+      font-size: 13px;
+      letter-spacing: 0;
+    }
+    .cell::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+      background: #3b4252;
+      z-index: 0;
+    }
+    .cell span {
+      position: relative;
+      z-index: 1;
+      background: #1c1f26;
+      padding: 0;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .cell.bar-line::after {
+      content: "";
+      position: absolute;
+      right: -1px;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: #7aa2f7;
+      z-index: 2;
+    }
+    .cell.cursor { outline: 1.5px solid #7aa2f7; border-radius: 2px; z-index: 3; }
+    .cell.selected { background: rgba(122, 162, 247, 0.2); }
+
+    .export-panel {
+      margin-top: 16px;
+      background: #101216;
+      border: 1px solid #252a34;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .export-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 14px;
+      background: #171a20;
+      border-bottom: 1px solid #252a34;
+      font-size: 12px;
+      color: #9aa4b2;
+    }
+    .copy-status { color: #9ece6a; margin-left: 8px; }
+    pre#ascii-out {
+      margin: 0;
+      padding: 14px;
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      color: #a9b1d6;
+      font-size: 13px;
+      white-space: pre;
+      overflow-x: auto;
+      min-height: 54px;
+    }
+
+    /* Modal styles */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 10, 14, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #1c1f26;
+      border: 1px solid #3a4252;
+      border-radius: 10px;
+      padding: 20px;
+      width: 100%;
+      max-width: 560px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+    .modal h3 { margin: 0 0 10px; font-size: 15px; }
+    .modal p { margin: 0 0 14px; color: #9aa4b2; font-size: 12px; line-height: 1.5; }
+    .tuning-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(64px, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tuning-slot { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+    .tuning-slot label { font-size: 11px; color: #9aa4b2; }
+    .tuning-slot input {
+      width: 100%;
+      max-width: 72px;
+      height: 38px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 14px;
+      background: #12151a;
+      color: #eef1f4;
+      border: 1px solid #3a404d;
+      border-radius: 6px;
+      padding: 0 4px;
+    }
+    .modal textarea {
+      width: 100%;
+      height: 220px;
+      background: #12151a;
+      color: #eef1f4;
+      border: 1px solid #3a404d;
+      border-radius: 6px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      resize: vertical;
+      margin-bottom: 14px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button id="tuning-btn" class="primary">Change Tuning</button>
+    <button id="import-btn">Import ASCII</button>
+    <button id="export-btn">Export ASCII</button>
+    <button id="toggle-bar">Toggle Bar Line (|)</button>
+    <button id="undo-btn">Undo (Ctrl+Z)</button>
+    <button id="redo-btn">Redo (Ctrl+Y)</button>
+  </div>
+
+  <div id="workspace" tabindex="0"></div>
+
+  <div class="export-panel">
+    <div class="export-bar">
+      <span>ASCII Output</span>
+      <div>
+        <span id="copy-status" class="copy-status"></span>
+        <button id="copy-btn" type="button" class="small">Copy to Clipboard</button>
+      </div>
+    </div>
+    <pre id="ascii-out"></pre>
+  </div>
+
+  <!-- Tuning Modal -->
+  <div id="tuning-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tuning-title">
+    <div class="modal">
+      <h3 id="tuning-title">Change String Tuning</h3>
+      <p>Type any label (1-4 characters) for each string from top to bottom—for example <strong>Bb</strong>, <strong>Eb</strong>, or <strong>d</strong> for DADGBE.</p>
+      <div id="tuning-inputs" class="tuning-grid"></div>
+      <div class="modal-actions">
+        <button id="reset-tuning-btn" type="button">Reset Standard</button>
+        <button id="cancel-tuning-btn" type="button">Cancel</button>
+        <button id="save-tuning-btn" class="primary" type="button">Apply Tuning</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import ASCII Modal -->
+  <div id="import-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div class="modal">
+      <h3 id="import-title">Import ASCII Tab</h3>
+      <p>Paste multi-line ASCII tab blocks. Two-digit frets like <code>10</code> or <code>11</code> span two grid columns so alignment stays exact across strings.</p>
+      <textarea id="import-textarea" placeholder="e|-------------------------------------------------------------&#10;B|-------------------------------------------------------------&#10;G|-------------------------------------------------------------&#10;D|-10--7--9-------7----------------10--7--9------7-------------&#10;A|------------10-----9--10--7----------------10-----9--10--7---&#10;E|-------------------------------------------------------------"></textarea>
+      <div class="modal-actions">
+        <button id="cancel-import-btn" type="button">Cancel</button>
+        <button id="confirm-import-btn" class="primary" type="button">Import Into Workspace</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_TUNING = ["e", "B", "G", "D", "A", "E"];
+    const DEFAULT_COLS = 64;
+
+    function createEmptyStrings(cols = DEFAULT_COLS) {
+      return Array.from({ length: 6 }, () =>
+        Array.from({ length: cols }, () => ({ fret: "", tech: "" }))
+      );
+    }
+
+    function createBlock(bars = [], note = "", cols = DEFAULT_COLS) {
+      return {
+        note,
+        cols,
+        strings: createEmptyStrings(cols),
+        bars: new Set(bars)
+      };
+    }
+
+    let state = {
+      tuning: [...DEFAULT_TUNING],
+      blocks: [createBlock()],
+      cursor: { block: 0, row: 0, col: 0 },
+      anchor: null,
+      editingNoteBlock: null
+    };
+
+    const undoStack = [];
+    const redoStack = [];
+
+    function formatCell(cell) {
+      if (!cell) return "-";
+      if (cell.fret) return `${cell.fret}${cell.tech || ""}`;
+      if (cell.tech) return cell.tech;
+      return "-";
+    }
+
+    function snapshot() {
+      return JSON.stringify({
+        tuning: state.tuning,
+        blocks: state.blocks.map((b) => ({
+          note: b.note,
+          cols: b.cols || DEFAULT_COLS,
+          strings: b.strings,
+          bars: Array.from(b.bars)
+        })),
+        cursor: state.cursor,
+        anchor: state.anchor
+      });
+    }
+
+    function restore(raw) {
+      const parsed = JSON.parse(raw);
+      state.tuning = parsed.tuning || [...DEFAULT_TUNING];
+      state.blocks = parsed.blocks.map((b) => ({
+        note: b.note || "",
+        cols: b.cols || (b.strings[0] ? b.strings[0].length : DEFAULT_COLS),
+        strings: b.strings,
+        bars: new Set(b.bars)
+      }));
+      state.cursor = parsed.cursor;
+      state.anchor = parsed.anchor;
+      state.editingNoteBlock = null;
+      render();
+    }
+
+    function pushHistory() {
+      undoStack.push(snapshot());
+      redoStack.length = 0;
+    }
+
+    function isSelected(blkIdx, r, c) {
+      if (!state.anchor) return false;
+      if (state.anchor.block !== state.cursor.block || state.anchor.block !== blkIdx) return false;
+      const rMin = Math.min(state.anchor.row, state.cursor.row);
+      const rMax = Math.max(state.anchor.row, state.cursor.row);
+      const cMin = Math.min(state.anchor.col, state.cursor.col);
+      const cMax = Math.max(state.anchor.col, state.cursor.col);
+      return r >= rMin && r <= rMax && c >= cMin && c <= cMax;
+    }
+
+    function splitAtCursor() {
+      pushHistory();
+      const { block: bIdx, col } = state.cursor;
+      const currentBlock = state.blocks[bIdx];
+      const blockCols = currentBlock.cols || DEFAULT_COLS;
+      const nextBlock = createBlock(Array.from(currentBlock.bars), "", blockCols);
+
+      for (let r = 0; r < state.tuning.length; r++) {
+        let targetCol = 0;
+        for (let c = col; c < blockCols; c++) {
+          const cell = currentBlock.strings[r][c];
+          if (cell && (cell.fret || cell.tech)) {
+            nextBlock.strings[r][targetCol] = { ...cell };
+            currentBlock.strings[r][c] = { fret: "", tech: "" };
+          }
+          targetCol++;
+        }
+      }
+
+      state.blocks.splice(bIdx + 1, 0, nextBlock);
+      state.cursor = { block: bIdx + 1, row: state.cursor.row, col: 0 };
+      state.anchor = null;
+      render();
+    }
+
+    function render() {
+      const ws = document.getElementById("workspace");
+      ws.innerHTML = "";
+
+      const maxTuningLen = Math.max(2, ...state.tuning.map((t) => t.length));
+      const labelWidthPx = Math.max(34, maxTuningLen * 9 + 12);
+
+      state.blocks.forEach((blk, bIdx) => {
+        const blockEl = document.createElement("div");
+        blockEl.className = "tab-block";
+
+        const headerEl = document.createElement("div");
+        headerEl.className = "block-header";
+
+        const addNoteBtn = document.createElement("button");
+        addNoteBtn.type = "button";
+        addNoteBtn.className = "small";
+        addNoteBtn.textContent = blk.note ? "Edit Note" : "+ Note";
+        addNoteBtn.addEventListener("click", () => {
+          state.editingNoteBlock = bIdx;
+          render();
+          const input = document.getElementById(`note-input-${bIdx}`);
+          if (input) input.focus();
+        });
+        headerEl.appendChild(addNoteBtn);
+
+        if (state.editingNoteBlock === bIdx) {
+          const input = document.createElement("input");
+          input.id = `note-input-${bIdx}`;
+          input.type = "text";
+          input.className = "block-note-input";
+          input.value = blk.note;
+          input.placeholder = "e.g. intro - 0:00 - 0:16";
+
+          const commitNote = () => {
+            if (state.editingNoteBlock !== bIdx) return;
+            const nextVal = input.value.trim();
+            if (nextVal !== blk.note) {
+              pushHistory();
+              blk.note = nextVal;
+            }
+            state.editingNoteBlock = null;
+            render();
+            ws.focus();
+          };
+
+          input.addEventListener("keydown", (e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commitNote();
+            } else if (e.key === "Escape") {
+              state.editingNoteBlock = null;
+              render();
+              ws.focus();
+            }
+          });
+          input.addEventListener("blur", commitNote);
+          headerEl.appendChild(input);
+        } else if (blk.note) {
+          const badge = document.createElement("span");
+          badge.className = "block-note-badge";
+          badge.textContent = blk.note;
+          badge.title = "Click to edit note";
+          badge.addEventListener("click", () => {
+            state.editingNoteBlock = bIdx;
+            render();
+            const input = document.getElementById(`note-input-${bIdx}`);
+            if (input) input.focus();
+          });
+          headerEl.appendChild(badge);
+        }
+
+        blockEl.appendChild(headerEl);
+
+        blk.strings.forEach((rowCells, r) => {
+          const rowEl = document.createElement("div");
+          rowEl.className = "string-row";
+
+          const label = document.createElement("div");
+          label.className = "tuning-label";
+          label.style.width = `${labelWidthPx}px`;
+          label.textContent = (state.tuning[r] || "-") + "|";
+          rowEl.appendChild(label);
+
+          rowCells.forEach((cell, c) => {
+            const formatted = formatCell(cell);
+            const cellEl = document.createElement("div");
+            cellEl.className = "cell";
+            if (blk.bars.has(c)) cellEl.classList.add("bar-line");
+            if (state.cursor.block === bIdx && state.cursor.row === r && state.cursor.col === c) {
+              cellEl.classList.add("cursor");
+            }
+            if (isSelected(bIdx, r, c)) cellEl.classList.add("selected");
+
+            const text = document.createElement("span");
+            text.textContent = formatted;
+            cellEl.appendChild(text);
+
+            cellEl.addEventListener("click", (e) => {
+              state.cursor = { block: bIdx, row: r, col: c };
+              state.anchor = e.shiftKey ? (state.anchor || { block: bIdx, row: r, col: c }) : null;
+              ws.focus();
+              render();
+            });
+
+            rowEl.appendChild(cellEl);
+          });
+
+          blockEl.appendChild(rowEl);
+        });
+
+        ws.appendChild(blockEl);
+      });
+    }
+
+    function toAscii() {
+      return state.blocks
+        .map((blk) => {
+          const blockCols = blk.cols || DEFAULT_COLS;
+          const lines = blk.strings.map((rowCells, r) => {
+            const body = rowCells
+              .slice(0, blockCols)
+              .map((cell, c) => {
+                const token = formatCell(cell);
+                return blk.bars.has(c) ? `${token}|` : token;
+              })
+              .join("");
+            return `${state.tuning[r] || "-"}|${body}`;
+          });
+          return blk.note ? `${blk.note}\n${lines.join("\n")}` : lines.join("\n");
+        })
+        .join("\n\n");
+    }
+
+    function extractInlineNotesAndCleanContent(content) {
+      const notes = [];
+      const cleaned = content.replace(/([A-Za-z][A-Za-z0-9 -]{2,}[A-Za-z0-9])/g, (match) => {
+        const trimmed = match.replace(/^-+|-+$/g, "").trim();
+        if (trimmed.length >= 3 && !/^[hpb/\\~x]+$/i.test(trimmed)) {
+          notes.push(trimmed);
+          return "-".repeat(match.length);
+        }
+        return match;
+      });
+      return { cleaned, notes };
+    }
+
+    // Map each character position to a single grid cell so 2-digit frets like "10" span two cells ("1" and "0")
+    function parseLineIntoRow(content, cols, barsSet) {
+      const row = Array.from({ length: cols }, () => ({ fret: "", tech: "" }));
+      let col = 0;
+      let i = 0;
+
+      while (i < content.length && col < cols) {
+        const ch = content[i];
+        if (ch === "|") {
+          if (col > 0) barsSet.add(col - 1);
+          i++;
+          continue;
+        }
+        if (ch === "-" || ch === " ") {
+          col++;
+          i++;
+          continue;
+        }
+        if (/[0-9]/.test(ch)) {
+          row[col] = { fret: ch, tech: "" };
+          col++;
+          i++;
+          // Second digit of a 2-digit fret (e.g. "0" in "10") goes into the next grid cell
+          if (i < content.length && /[0-9]/.test(content[i]) && col < cols) {
+            row[col] = { fret: content[i], tech: "" };
+            col++;
+            i++;
+          }
+          continue;
+        }
+        row[col] = { fret: "", tech: ch };
+        col++;
+        i++;
+      }
+
+      return row;
+    }
+
+    function buildBlockFromGroup(groupLines, pendingNote, fallbackTuning) {
+      const detectedTuning = [...fallbackTuning];
+      const extractedNotes = pendingNote ? [pendingNote] : [];
+      const cleanedRows = [];
+      let maxContentLen = DEFAULT_COLS;
+
+      groupLines.slice(0, 6).forEach((line, r) => {
+        const prefixMatch = line.match(/^([A-Za-z#b]{1,4})\s*\|(.*)$/);
+        let rawBody = line;
+        if (prefixMatch) {
+          detectedTuning[r] = prefixMatch[1];
+          rawBody = prefixMatch[2];
+        }
+        const { cleaned, notes } = extractInlineNotesAndCleanContent(rawBody);
+        notes.forEach((n) => {
+          if (!extractedNotes.includes(n)) extractedNotes.push(n);
+        });
+        cleanedRows.push(cleaned);
+        if (cleaned.length > maxContentLen) maxContentLen = cleaned.length;
+      });
+
+      const cols = Math.min(160, Math.max(DEFAULT_COLS, maxContentLen));
+      const bars = new Set();
+      const strings = cleanedRows.map((content) => parseLineIntoRow(content, cols, bars));
+
+      while (strings.length < 6) {
+        strings.push(Array.from({ length: cols }, () => ({ fret: "", tech: "" })));
+      }
+
+      const block = {
+        note: extractedNotes.join(" | "),
+        cols,
+        strings,
+        bars
+      };
+
+      return { block, detectedTuning };
+    }
+
+    function parseAsciiTab(rawText) {
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trimEnd())
+        .filter((l) => l.trim().length > 0);
+
+      const stringLineRegex = /^([A-Za-z#b]{1,4})\s*\|/;
+      const parsedBlocks = [];
+      let latestTuning = [...state.tuning];
+      let pendingNote = "";
+      let currentGroup = [];
+      let seenStringLabels = new Set();
+
+      const flushGroup = () => {
+        if (currentGroup.length === 0) return;
+        const { block, detectedTuning } = buildBlockFromGroup(currentGroup, pendingNote, latestTuning);
+        latestTuning = detectedTuning;
+        parsedBlocks.push(block);
+        pendingNote = "";
+        currentGroup = [];
+        seenStringLabels.clear();
+      };
+
+      for (const line of lines) {
+        const match = line.match(stringLineRegex);
+        if (match) {
+          const label = match[1];
+          if (seenStringLabels.has(label) || currentGroup.length >= 6) {
+            flushGroup();
+          }
+          currentGroup.push(line);
+          seenStringLabels.add(label);
+        } else {
+          if (currentGroup.length > 0) {
+            flushGroup();
+          }
+          const cleanNote = line.trim();
+          pendingNote = pendingNote ? `${pendingNote} | ${cleanNote}` : cleanNote;
+        }
+      }
+      flushGroup();
+
+      return { blocks: parsedBlocks, tuning: latestTuning };
+    }
+
+    // Tuning Modal logic
+    const tuningModal = document.getElementById("tuning-modal");
+    const tuningInputsContainer = document.getElementById("tuning-inputs");
+
+    function openTuningModal() {
+      tuningInputsContainer.innerHTML = "";
+      state.tuning.forEach((labelText, idx) => {
+        const slot = document.createElement("div");
+        slot.className = "tuning-slot";
+
+        const lbl = document.createElement("label");
+        lbl.textContent = `Str ${idx + 1}`;
+
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.maxLength = 4;
+        inp.value = labelText;
+        inp.dataset.index = String(idx);
+
+        slot.appendChild(lbl);
+        slot.appendChild(inp);
+        tuningInputsContainer.appendChild(slot);
+      });
+      tuningModal.classList.add("open");
+      const firstInput = tuningInputsContainer.querySelector("input");
+      if (firstInput) {
+        firstInput.focus();
+        firstInput.select();
+      }
+    }
+
+    function closeTuningModal() {
+      tuningModal.classList.remove("open");
+      document.getElementById("workspace").focus();
+    }
+
+    document.getElementById("tuning-btn").addEventListener("click", openTuningModal);
+    document.getElementById("cancel-tuning-btn").addEventListener("click", closeTuningModal);
+    document.getElementById("reset-tuning-btn").addEventListener("click", () => {
+      const inputs = tuningInputsContainer.querySelectorAll("input");
+      inputs.forEach((inp, i) => {
+        inp.value = DEFAULT_TUNING[i];
+      });
+    });
+    document.getElementById("save-tuning-btn").addEventListener("click", () => {
+      const inputs = Array.from(tuningInputsContainer.querySelectorAll("input"));
+      const nextTuning = inputs.map((inp, i) => inp.value.trim().slice(0, 4) || DEFAULT_TUNING[i]);
+      pushHistory();
+      state.tuning = nextTuning;
+      closeTuningModal();
+      render();
+    });
+
+    // Import Modal logic
+    const importModal = document.getElementById("import-modal");
+    const importTextarea = document.getElementById("import-textarea");
+
+    document.getElementById("import-btn").addEventListener("click", () => {
+      importModal.classList.add("open");
+      importTextarea.focus();
+    });
+    document.getElementById("cancel-import-btn").addEventListener("click", () => {
+      importModal.classList.remove("open");
+      document.getElementById("workspace").focus();
+    });
+    document.getElementById("confirm-import-btn").addEventListener("click", () => {
+      const result = parseAsciiTab(importTextarea.value);
+      if (result.blocks.length > 0) {
+        pushHistory();
+        state.tuning = result.tuning;
+        state.blocks = result.blocks;
+        state.cursor = { block: 0, row: 0, col: 0 };
+        state.anchor = null;
+        render();
+      }
+      importModal.classList.remove("open");
+      document.getElementById("workspace").focus();
+    });
+
+    // Export & Copy to Clipboard
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+      }
+      return Promise.resolve(fallbackCopy(text));
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+
+    document.getElementById("copy-btn").addEventListener("click", async () => {
+      const outEl = document.getElementById("ascii-out");
+      const text = outEl.textContent || toAscii();
+      if (!outEl.textContent) outEl.textContent = text;
+      await copyTextToClipboard(text);
+      const statusEl = document.getElementById("copy-status");
+      statusEl.textContent = "Copied!";
+      setTimeout(() => { statusEl.textContent = ""; }, 1800);
+    });
+
+    // Keyboard editing on workspace
+    document.getElementById("workspace").addEventListener("keydown", (e) => {
+      if (state.editingNoteBlock !== null) return;
+      const { block: bIdx, row, col } = state.cursor;
+      const activeBlock = state.blocks[bIdx];
+      const blockCols = activeBlock.cols || DEFAULT_COLS;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (redoStack.length) { undoStack.push(snapshot()); restore(redoStack.pop()); }
+        } else {
+          if (undoStack.length) { redoStack.push(snapshot()); restore(undoStack.pop()); }
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        if (redoStack.length) { undoStack.push(snapshot()); restore(redoStack.pop()); }
+        return;
+      }
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        splitAtCursor();
+        return;
+      }
+
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+        e.preventDefault();
+        if (e.shiftKey && !state.anchor) state.anchor = { block: bIdx, row, col };
+        if (!e.shiftKey) state.anchor = null;
+
+        if (e.key === "ArrowLeft") {
+          if (col > 0) {
+            state.cursor.col = col - 1;
+          } else if (bIdx > 0) {
+            state.cursor.block = bIdx - 1;
+            state.cursor.col = (state.blocks[bIdx - 1].cols || DEFAULT_COLS) - 1;
+          }
+        }
+        if (e.key === "ArrowRight") {
+          if (col < blockCols - 1) {
+            state.cursor.col = col + 1;
+          } else if (bIdx < state.blocks.length - 1) {
+            state.cursor.block = bIdx + 1;
+            state.cursor.col = 0;
+          }
+        }
+        if (e.key === "ArrowUp") state.cursor.row = Math.max(0, row - 1);
+        if (e.key === "ArrowDown") state.cursor.row = Math.min(state.tuning.length - 1, row + 1);
+        render();
+        return;
+      }
+
+      // Typing a digit writes into current cell; typing a second digit writes into the next cell (e.g. "1" then "1" -> "11" across 2 cells)
+      if (/^[0-9]$/.test(e.key)) {
+        pushHistory();
+        const currentCell = activeBlock.strings[row][col];
+        if (!currentCell.fret && !currentCell.tech) {
+          currentCell.fret = e.key;
+          state.cursor.col = Math.min(blockCols - 1, col + 1);
+        } else if (currentCell.fret && /^[0-9]$/.test(currentCell.fret) && col + 1 < blockCols) {
+          activeBlock.strings[row][col + 1] = { fret: e.key, tech: "" };
+          state.cursor.col = Math.min(blockCols - 1, col + 2);
+        } else {
+          activeBlock.strings[row][col] = { fret: e.key, tech: "" };
+          state.cursor.col = Math.min(blockCols - 1, col + 1);
+        }
+        render();
+        return;
+      }
+
+      if (e.key === "Backspace" || e.key === "Delete") {
+        pushHistory();
+        activeBlock.strings[row][col] = { fret: "", tech: "" };
+        render();
+        return;
+      }
+
+      if (e.key === "|") {
+        e.preventDefault();
+        pushHistory();
+        if (activeBlock.bars.has(col)) activeBlock.bars.delete(col);
+        else activeBlock.bars.add(col);
+        render();
+        return;
+      }
+
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 && e.key >= " ") {
+        e.preventDefault();
+        pushHistory();
+        const cell = activeBlock.strings[row][col];
+        if (cell.fret && /^[hpb/\\~]$/.test(e.key)) {
+          cell.tech = cell.tech === e.key ? "" : e.key;
+        } else {
+          activeBlock.strings[row][col] = { fret: "", tech: cell.tech === e.key ? "" : e.key };
+        }
+        render();
+      }
+    });
+
+    document.getElementById("toggle-bar").addEventListener("click", () => {
+      pushHistory();
+      const { block: bIdx, col } = state.cursor;
+      const bars = state.blocks[bIdx].bars;
+      if (bars.has(col)) bars.delete(col);
+      else bars.add(col);
+      render();
+    });
+
+    document.getElementById("undo-btn").addEventListener("click", () => {
+      if (undoStack.length) { redoStack.push(snapshot()); restore(undoStack.pop()); }
+    });
+
+    document.getElementById("redo-btn").addEventListener("click", () => {
+      if (redoStack.length) { undoStack.push(snapshot()); restore(redoStack.pop()); }
+    });
+
+    document.getElementById("export-btn").addEventListener("click", () => {
+      document.getElementById("ascii-out").textContent = toAscii();
+    });
+
+    render();
+    document.getElementById("workspace").focus();
+  </script>
+</body>
+</html>
